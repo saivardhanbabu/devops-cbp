@@ -7,7 +7,7 @@ jobs:
     steps:
       - checkout
 
-      # ----------------- BACKEND -----------------
+      # -------- BACKEND --------
       - run:
           name: Install backend dependencies
           command: cd backend && npm install
@@ -16,15 +16,15 @@ jobs:
           name: Run backend test
           command: cd backend && npm test || echo "Skipping backend tests"
 
-      # ----------------- FRONTEND -----------------
+      # -------- FRONTEND --------
       - run:
           name: Install frontend dependencies
-          command: cd frontend && npm install
-
-      - run:
-          name: Fix react-scripts permissions
-          working_directory: frontend
-          command: chmod +x node_modules/.bin/react-scripts
+          command: |
+            cd frontend
+            rm -rf node_modules package-lock.json   # ensure fresh modules (prevents permission issues)
+            npm install
+            npm rebuild                              # rebuild native binaries
+            chmod +x node_modules/.bin/react-scripts # fix react-scripts permissions
 
       - run:
           name: Build frontend
@@ -50,39 +50,11 @@ jobs:
             docker push $DOCKERHUB_USER/feedback-backend:$CIRCLE_SHA1
             docker push $DOCKERHUB_USER/feedback-frontend:$CIRCLE_SHA1
 
-  deploy_to_heroku:
-    docker:
-      - image: cimg/base:stable
-    steps:
-      - checkout
-      - run:
-          name: Login to Heroku Container Registry
-          command: echo "$HEROKU_API_KEY" | docker login --username=_ --password-stdin registry.heroku.com
-
-      - run:
-          name: Deploy backend to Heroku
-          command: |
-            docker pull $DOCKERHUB_USER/feedback-backend:$CIRCLE_SHA1
-            docker tag $DOCKERHUB_USER/feedback-backend:$CIRCLE_SHA1 registry.heroku.com/$HEROKU_BACKEND_APP/web
-            docker push registry.heroku.com/$HEROKU_BACKEND_APP/web
-            heroku container:release web --app $HEROKU_BACKEND_APP
-
-      - run:
-          name: Deploy frontend to Heroku
-          command: |
-            docker pull $DOCKERHUB_USER/feedback-frontend:$CIRCLE_SHA1
-            docker tag $DOCKERHUB_USER/feedback-frontend:$CIRCLE_SHA1 registry.heroku.com/$HEROKU_FRONTEND_APP/web
-            docker push registry.heroku.com/$HEROKU_FRONTEND_APP/web
-            heroku container:release web --app $HEROKU_FRONTEND_APP
-
 workflows:
   version: 2
-  build_test_deploy:
+  full_pipeline:
     jobs:
       - build_and_test
       - build_docker_images:
           requires:
             - build_and_test
-      - deploy_to_heroku:
-          requires:
-            - build_docker_images
