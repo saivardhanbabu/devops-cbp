@@ -32,7 +32,7 @@ jobs:
 
   build_docker_images:
     docker:
-      - image: cimg/docker:stable
+      - image: cimg/base:stable
     steps:
       - checkout
       - setup_remote_docker
